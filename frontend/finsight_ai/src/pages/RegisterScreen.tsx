@@ -1,8 +1,10 @@
 import {useState} from 'react';
 import axios from 'axios';
-import type { Screen, Role } from '../types/index.ts';
+import { useNavigate } from 'react-router-dom';
+import type { Role } from '../types/index.ts';
 
-function RegisterScreen({ onNav }: { onNav: (s: Screen) => void }) {
+function RegisterScreen() {
+  const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [username, setUsername] = useState("");
@@ -31,7 +33,7 @@ function RegisterScreen({ onNav }: { onNav: (s: Screen) => void }) {
       const resp = await axios.post((import.meta.env.VITE_API_URL || 'https://finsightai.onrender.com') + '/api/auth/register', payload);
       if (resp.data.token) {
         localStorage.setItem('token', resp.data.token);
-        onNav("home");
+        navigate("/home");
       } else {
         setError("Registration succeeded but no token received. Please try logging in.");
       }
@@ -94,7 +96,7 @@ function RegisterScreen({ onNav }: { onNav: (s: Screen) => void }) {
           <button className="btn-primary" disabled={loading} onClick={handleRegister}>
              {loading ? 'Creating account...' : 'Register'}
           </button>
-          <div className="auth-footer">Already have an account? <a onClick={() => onNav("login")}>Login</a></div>
+          <div className="auth-footer">Already have an account? <a onClick={() => navigate("/login")}>Login</a></div>
         </div>
       </div>
     </div>

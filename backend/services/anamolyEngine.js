@@ -37,7 +37,7 @@ function normalizeText(value) {
       return;
     }
   
-    if (historical.length >= 3) {
+    if (historical.length >= 2) {
       const avg = historical.reduce((sum, value) => sum + value, 0) / historical.length;
       const deviation = Math.abs(amount - avg) / (avg || 1);
   

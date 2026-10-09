@@ -1,5 +1,7 @@
-import type { Screen } from '../types/index.ts';
-function SplashScreen({ onNav }: { onNav: (s: Screen) => void }) {
+import { useNavigate } from 'react-router-dom';
+
+function SplashScreen() {
+    const navigate = useNavigate();
     return (
       <div className="screen">
         <div className="mesh-bg" />
@@ -7,8 +9,8 @@ function SplashScreen({ onNav }: { onNav: (s: Screen) => void }) {
           <div className="splash-logo">Finsight <span>AI</span></div>
           <div className="splash-sub">AI-Powered Finance &amp; Tax Intelligence</div>
           <div className="splash-btns">
-            <button className="splash-btn-primary" onClick={() => onNav("login")}>Login</button>
-            <button className="splash-btn-ghost" onClick={() => onNav("register")}>Register</button>
+            <button className="splash-btn-primary" onClick={() => navigate("/login")}>Login</button>
+            <button className="splash-btn-ghost" onClick={() => navigate("/register")}>Register</button>
           </div>
         </div>
       </div>

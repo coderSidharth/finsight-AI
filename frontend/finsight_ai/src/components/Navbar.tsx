@@ -1,14 +1,19 @@
 import { useState } from 'react';
-import type { Screen } from '../types/index.ts';
+import { useNavigate, useLocation } from 'react-router-dom';
 
-function Navbar({ screen, onNav }: { screen: Screen; onNav: (s: Screen) => void }) {
+function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const screen = location.pathname.substring(1);
   
   let initials = "U";
+  let role = "user";
   try {
     const token = localStorage.getItem('token');
     if (token) {
       const payload = JSON.parse(atob(token.split('.')[1]));
+      role = payload.role?.toLowerCase() || "user";
       const name = payload.name || "User";
       const parts = name.trim().split(' ');
       if (parts.length > 1) {
@@ -23,13 +28,13 @@ function Navbar({ screen, onNav }: { screen: Screen; onNav: (s: Screen) => void 
 
   const handleSignOut = () => {
     localStorage.removeItem('token');
-    onNav("splash");
+    navigate("/");
   };
 
   const handleDelete = () => {
     if(window.confirm("Are you sure you want to delete your account?")) {
       localStorage.removeItem('token');
-      onNav("splash");
+      navigate("/");
     }
   };
 
@@ -38,8 +43,8 @@ function Navbar({ screen, onNav }: { screen: Screen; onNav: (s: Screen) => void 
       <nav className="navbar">
         <div className="navbar-brand">Finsight <span>AI</span></div>
         <div className="navbar-links">
-          {(["home","calculator","history","files"] as Screen[]).map(s => (
-            <button key={s} className={`nav-link ${screen === s ? "underline" : ""}`} onClick={() => onNav(s)}>
+          {(["home","calculator","history","files", ...(role === 'admin' ? ["admin"] : [])]).map(s => (
+            <button key={s} className={`nav-link ${screen === s ? "underline" : ""}`} onClick={() => navigate(`/${s}`)}>
               {s.charAt(0).toUpperCase() + s.slice(1)}
             </button>
           ))}

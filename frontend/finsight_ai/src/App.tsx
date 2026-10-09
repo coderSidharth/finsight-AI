@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import Navbar from './components/Navbar.tsx';
 import SplashScreen from './pages/SplashScreen.tsx';
 import LoginScreen from './pages/LoginScreen.tsx';
@@ -7,93 +7,63 @@ import HomeScreen from './pages/HomeScreen.tsx';
 import CalculatorScreen from './pages/TaxCalculatorPage.tsx';
 import FilesScreen from './pages/FilesScreen.tsx';
 import HistoryScreen from './pages/HistoryScren.tsx';
-import type { Screen } from './types/index.ts';
-
+import AdminPage from './pages/AdminPage.tsx';
 import { AuthProvider } from './contexts/AuthContext.tsx';
 
+function ProtectedRoute({ adminOnly = false }: { adminOnly?: boolean }) {
+  const token = localStorage.getItem('token');
+  if (!token) return <Navigate to="/login" />;
+  
+  if (adminOnly) {
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1]));
+      if (payload.role?.toLowerCase() !== 'admin') {
+        return <Navigate to="/home" />;
+      }
+    } catch {
+      return <Navigate to="/login" />;
+    }
+  }
+  
+  return <Outlet />;
+}
 
-// function AppContent() {
-//   const { user, loading } = useAuth();
-
-//   if (loading) {
-//     return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
-//   }
-
-//   return (
-//     <>
-//       {user && <Navbar />}
-//       <Routes>
-//         <Route path="/login" element={user ? <Navigate to="/dashboard" /> : <LoginPage />} />
-//         <Route path="/register" element={user ? <Navigate to="/dashboard" /> : <RegisterPage />} />
-//         <Route
-//           path="/dashboard"
-//           element={
-//             <ProtectedRoute>
-//               <DashboardPage />
-//             </ProtectedRoute>
-//           }
-//         />
-//         <Route
-//           path="/upload"
-//           element={
-//             <ProtectedRoute>
-//               <UploadPage />
-//             </ProtectedRoute>
-//           }
-//         />
-//         <Route
-//           path="/tax"
-//           element={
-//             <ProtectedRoute>
-//               <TaxCalculatorPage />
-//             </ProtectedRoute>
-//           }
-//         />
-//         <Route
-//           path="/admin"
-//           element={
-//             <ProtectedRoute adminOnly>
-//               <AdminPage />
-//             </ProtectedRoute>
-//           }
-//         />
-//         <Route path="/" element={<Navigate to={user ? "/dashboard" : "/login"} />} />
-//       </Routes>
-//     </>
-//   );
-// }
-
-// function App() {
-//   return (
-//     <Router>
-//       <AuthProvider>
-//         <AppContent />
-//       </AuthProvider>
-//     </Router>
-//   );
-// }
-// import { globalStyles } from './styles/global.ts';
-function App() {
-  const [screen, setScreen] = useState<Screen>(() => {
-    return localStorage.getItem('token') ? "home" : "splash";
-  });
-
-  const isAuth = !["splash", "login", "register"].includes(screen);
-
+function Layout() {
   return (
-    <AuthProvider>
-      <div className="screen">
-        <div className="mesh-bg" />
-        {isAuth && <Navbar screen={screen} onNav={setScreen} />}
-        {screen === "splash" && <SplashScreen onNav={setScreen} />}
-        {screen === "login" && <LoginScreen onNav={setScreen} />}
-        {screen === "register" && <RegisterScreen onNav={setScreen} />}
-        {screen === "home" && <HomeScreen onNav={setScreen} />}
-        {screen === "calculator" && <CalculatorScreen onAddHistory={() => { }} />}
-        {screen === "files" && <FilesScreen />}
-        {screen === "history" && <HistoryScreen />}
-      </div>
-    </AuthProvider>
+    <div className="screen">
+      <div className="mesh-bg" />
+      <Navbar />
+      <Outlet />
+    </div>
+  );
+}
+
+function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <Routes>
+          <Route path="/" element={<SplashScreen />} />
+          <Route path="/login" element={<LoginScreen />} />
+          <Route path="/register" element={<RegisterScreen />} />
+          
+          <Route element={<Layout />}>
+            <Route element={<ProtectedRoute />}>
+              <Route path="/home" element={<HomeScreen />} />
+              <Route path="/calculator" element={<CalculatorScreen onAddHistory={() => {}} />} />
+              <Route path="/files" element={<FilesScreen />} />
+              <Route path="/history" element={<HistoryScreen />} />
+            </Route>
+            
+            <Route element={<ProtectedRoute adminOnly />}>
+              <Route path="/admin" element={<AdminPage />} />
+            </Route>
+          </Route>
+          
+          <Route path="*" element={<Navigate to="/" />} />
+        </Routes>
+      </AuthProvider>
+    </BrowserRouter>
   );
 }
 

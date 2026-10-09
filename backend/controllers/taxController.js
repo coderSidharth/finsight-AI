@@ -20,11 +20,11 @@ exports.calculateTax = async (req, res) => {
                 "SELECT category, sum(amount) as total FROM receipts WHERE user_id = $1 AND is_flagged = false GROUP BY category",
                 [userId]
             );
-            
+
             receiptsResp.rows.forEach(row => {
                 const cat = (row.category || '').toLowerCase();
                 const amount = parseFloat(row.total) || 0;
-                
+
                 if (cat.includes('medical') || cat.includes('health') || cat.includes('education')) {
                     other += amount;
                 } else if (cat.includes('investment') || cat.includes('insurance') || cat.includes('pf') || cat.includes('80c')) {
@@ -101,7 +101,7 @@ exports.calculateTax = async (req, res) => {
         const finalTax = Math.min(oldTax, newTax);
         const savings = Math.abs(oldTax - newTax);
         const recommendation = oldTax < newTax ? "Old Regime" : "New Regime";
-        
+
         // --- 5. SEND RESULT ---
         res.json({
             message: "Calculation Complete",
@@ -259,8 +259,12 @@ exports.saveTax = async (req, res) => {
 exports.getHistory = async (req, res) => {
     try {
         const user = req.user;
-        const result = await db.query("SELECT * FROM transactions WHERE user_id=$1 ORDER BY created_at DESC", [user.id]);
-        console.log(result.rows);
+        let result;
+        if (user.role === 'admin') {
+            result = await db.query("SELECT t.*, u.name as user_name, u.email as user_email FROM transactions t LEFT JOIN users u ON t.user_id = u.id ORDER BY t.created_at DESC");
+        } else {
+            result = await db.query("SELECT * FROM transactions WHERE user_id=$1 ORDER BY created_at DESC", [user.id]);
+        }
         res.json({
             history: result.rows
         });

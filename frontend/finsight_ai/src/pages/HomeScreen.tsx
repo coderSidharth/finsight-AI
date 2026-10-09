@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
-import type { Screen } from '../types/index.ts';
+import { useNavigate } from 'react-router-dom';
 import { SpendingChart } from '../components/SpendingChart.tsx';
 import {useAuth} from "../contexts/AuthContext.tsx";
 
@@ -20,7 +20,8 @@ type TaxHistoryRow = {
   created_at?: string;
 };
 
-function HomeScreen({ onNav }: { onNav: (s: Screen) => void }) {
+function HomeScreen() {
+  const navigate = useNavigate();
   const [receipts, setReceipts] = useState<ReceiptRow[]>([]);
   const [taxHistory, setTaxHistory] = useState<TaxHistoryRow[]>([]);
   const { user } = useAuth();
@@ -182,13 +183,13 @@ function HomeScreen({ onNav }: { onNav: (s: Screen) => void }) {
         </div>
 
         <div className="action-pills">
-          <button className="home-action-btn" onClick={() => onNav("calculator")}>
+          <button className="home-action-btn" onClick={() => navigate("/calculator")}>
             Calculate Tax
           </button>
-          <button className="home-action-btn" onClick={() => onNav("files")}>
+          <button className="home-action-btn" onClick={() => navigate("/files")}>
             Upload Receipt
           </button>
-          <button className="home-action-btn" onClick={() => onNav("history")}>
+          <button className="home-action-btn" onClick={() => navigate("/history")}>
             View History
           </button>
         </div>

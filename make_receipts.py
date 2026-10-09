@@ -24,5 +24,9 @@ def create_receipt(filename, vendor, amount, date):
     img.save(path)
     print(f"Created {path}")
 
-create_receipt("test_amount_spike.png", "Green Estates Ltd", "150000", "2026-10-10")
-create_receipt("test_future_date.png", "Green Estates Ltd", "25000", "2030-01-01")
+create_receipt("test_normal_2.png", "Green Estates Ltd", "25000", "2026-08-01")
+create_receipt("test_normal_3.png", "Green Estates Ltd", "25000", "2026-09-01")
+create_receipt("test_amount_spike.png", "Green Estates Ltd", "150000", "2026-10-08")
+create_receipt("test_duplicate.png", "Green Estates Ltd", "25000", "2026-08-01")
+create_receipt("test_old_date.png", "Green Estates Ltd", "25000", "2018-05-15")
+create_receipt("test_suspicious_vendor.png", "V3ndor999", "25000", "2026-10-08")

@@ -1,4 +1,4 @@
-export type Screen = "splash" | "login" | "register" | "home" | "calculator" | "files" | "history";
+export type Screen = "splash" | "login" | "register" | "home" | "calculator" | "files" | "history" | "admin";
 export type Role = "User" | "Admin";
  
 export interface HistoryEntry {

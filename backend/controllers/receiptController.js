@@ -184,9 +184,17 @@ async function deleteReceipt(req, res) {
 
 async function getAllReceipts(req, res) {
   try {
-    // If you want only the current user's receipts, pass req.user.id.
-    // For admin users, you can pass null to fetch all receipts.
-    const receipts = await Receipt.findAll(req.user?.id || null);
+    let receipts;
+    console.log("USER ROLE:", req.user?.role);
+    if (req.user?.role?.toLowerCase() === 'admin') {
+      const db = require('../config/db');
+      const result = await db.query('SELECT r.*, u.name as user_name, u.email as user_email FROM receipts r LEFT JOIN users u ON r.user_id = u.id ORDER BY r.created_at DESC');
+      receipts = result.rows;
+      console.log("ADMIN FETCHED RECEIPTS:", receipts.length);
+    } else {
+      receipts = await Receipt.findAll(req.user?.id);
+      console.log("USER FETCHED RECEIPTS:", receipts.length);
+    }
     return res.status(200).json({ success: true, receipts });
   } catch (err) {
     console.error('Failed to fetch receipts:', err);
