@@ -1,3 +1,4 @@
+import { api } from '../api';
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import type { ReactNode } from 'react';
 import axios from 'axios';
@@ -40,7 +41,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     if (token) {
       axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
       // Verify token and get user
-      axios.get((import.meta.env.VITE_API_URL || 'https://finsightai.onrender.com') + '/api/auth/profile')
+      axios.get(api + '/auth/profile')
         .then(response => {
           const userData = response.data.user || response.data;
           setUser(userData);
@@ -56,7 +57,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   }, []);
 
   const login = async (email: string, password: string) => {
-    const response = await axios.post((import.meta.env.VITE_API_URL || 'https://finsightai.onrender.com') + '/api/auth/login', { email, password });
+    const response = await axios.post(api + '/auth/login', { email, password });
     const { user, token } = response.data;
     setUser(user);
     localStorage.setItem('token', token);
@@ -64,7 +65,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   };
 
   const register = async (name: string, email: string, password: string) => {
-    const response = await axios.post((import.meta.env.VITE_API_URL || 'https://finsightai.onrender.com') + '/api/auth/register', { name, email, password });
+    const response = await axios.post(api + '/auth/register', { name, email, password });
     const { user, token } = response.data;
     setUser(user);
     localStorage.setItem('token', token);

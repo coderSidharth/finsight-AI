@@ -1,412 +1,122 @@
-# Finsight AI - AI-Powered Expense Auditing System
+# Finsight AI
 
-You can try Finsight AI on: https://finsight-ai-dusky.vercel.app/
+An expense auditing application for uploading receipts, extracting data, flagging anomalies and producing reports. The frontend uses React, TypeScript and Vite; the API uses Express and PostgreSQL.
 
-An intelligent expense management platform that uses AI to extract data from receipts, detect fraud, calculate taxes, and provide actionable financial insights.
+## Requirements
 
-##  Quick Start
+Install Node.js 20.19+ or 22.12+, npm and PostgreSQL. Receipt analysis requires a Groq API key; PDF receipt rendering needs verified Poppler tools on the backend. Mistral OCR is optional.
 
-```bash
-# Clone the repository
-git clone https://github.com/<your-org>/FinsightAI.git
-cd FinsightAI
+## Local setup
 
-# Install backend dependencies and start backend server
-cd backend
-npm install
-npm run dev
+From the repository root, install dependencies with `npm ci --prefix backend` and `npm ci --prefix frontend/finsight_ai`.
 
-# In a new terminal, install frontend dependencies and start frontend server
-cd ../frontend/finsight_ai
-npm install
-npm run dev
+Create a PostgreSQL database, then apply the schema: `psql "postgresql://USER:PASSWORD@localhost:5432/DATABASE" -f database/schema.sql`.
+
+Create `backend/.env` with `DATABASE_URL`, a strong `JWT_SECRET` and `GROQ_API_KEY`. For opt-in OCR only, set `RECEIPT_OCR=mistral` and `MISTRAL_API_KEY` and optionally `PORT` (default 5000). Keep secrets out of Git.
+
+Run `npm run dev --prefix backend` and, in a second terminal, `npm run dev --prefix frontend/finsight_ai`. Open the URL printed by Vite.
+
+With no `VITE_API_URL`, the client uses same-origin `/api` requests. Vite proxies those requests to the local API on port 5000 during development. For production, route `/api` to the backend or explicitly configure a trusted API origin at build time.
+
+For an existing database, follow the [tax snapshot migration and rollback guide](#tax-snapshot-migration-and-rollback) before enabling the updated save path. Legacy totals remain visible, but a PDF requires a new saved calculation.
+
+## Checks
+
+Run `node --test backend/salaryTax.test.js backend/historyReports.test.js backend/receiptFiles.test.js backend/receiptInput.test.js backend/authorization.test.js` from the repository root. These tests use fictional inputs, temporary upload folders and mocked database, identity and extraction providers. They do not need service credentials, PostgreSQL or network access. The separate SQL smoke test below requires a disposable PostgreSQL database.
+
+Run `npm run build --prefix frontend/finsight_ai` to type-check and build the frontend. A working database and API keys are needed to exercise the full receipt workflow.
+
+The optional browser check uses an existing trusted Playwright runtime and a verified Chromium executable. After building the frontend with the default same-origin API, run `node frontend/finsight_ai/tests/auth-submit.cjs "ABSOLUTE_BROWSER_PATH"` where Playwright is already available to Node. The check intercepts all page requests, validates Enter and click submissions on login and registration, and never creates an account.
+
+## Receipt processing and privacy
+
+Only receipts explicitly marked INR or ₹ are accepted. The extractor must preserve the original total and unit prices. The API rejects foreign, mixed and unclear currencies with HTTP 422 and never applies an exchange rate. Totals exclude historical rows marked with another or unknown currency. Older receipts that were previously converted and labeled INR cannot be identified reliably. Review them against the originals before relying on totals.
+
+Submitting a document shares data with third parties, even when the file is stored locally. Currency checks happen after extraction. A rejected document may already have reached these providers.
+
+- **Groq** receives uploaded PNG/JPG images, locally rendered PDF page images, or extracted PDF text if optional OCR succeeds. Configure `GROQ_API_KEY` for receipt extraction.
+- **Mistral OCR** is off by default, even if a key is present. Only opt in with both `RECEIPT_OCR=mistral` and `MISTRAL_API_KEY` if you want to send original documents to this additional provider. If OCR fails or times out, the app uses direct image analysis or local PDF rendering.
+- **Cloudinary** stores the original receipt when all three storage settings below are configured. An uploaded cloud copy can remain even if extraction fails. Rejected local uploads are removed on a best-effort basis. Deleting a saved receipt removes its database record and does not erase copies from storage.
+
+### PDF receipts on a fresh clone
+
+The npm dependencies include PDFKit for writing PDFs. Rendering uploaded PDFs for vision also requires **Poppler** on the backend host. No binary is downloaded by this project. PNG and JPG support needs only Groq and works without Poppler.
+
+1. Provide a trusted Poppler installation with both `pdfinfo` and `pdftoppm` (on Windows, the .exe files). Verify the source and signatures or published checksums before use. Keep the installation directory and its libraries protected from uploads and other untrusted writes.
+2. Set `POPPLER_BIN` to the **absolute directory** containing both executables. For a separately verified build set `POPPLER_PDFINFO_SHA256` and `POPPLER_PDFTOPPM_SHA256` to the expected SHA-256 digests from that trusted build. Never accept a hash from an unverified download as proof of trust.
+3. From the repository root, run `node --test backend/receiptInput.test.js` with those settings in the process environment. Confirm the real rendering test passes rather than skips. Restart the backend after configuration changes.
+
+On the Windows test host, Poppler 26.11.0 came from the OpenAI Codex Primary Runtime package. Both executables had valid OpenAI OpCo, LLC Authenticode signatures. The backend recognizes that specific build on the Windows PATH using pinned SHA-256 digests. The versioned directory on that host was
+
+```text
+C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\native\poppler\Library\bin
 ```
 
-The backend runs on `http://localhost:5000` and the frontend runs on `http://localhost:5173`.
+This path is machine-specific. A missing executable or mismatched digest disables local PDF rendering. Without usable OCR the app asks for a clear PNG or JPG. It does not submit a PDF as an image.
 
-## ✨ Features
+The upload limit is 10 MB. Local rendering accepts one receipt spanning up to three pages, rejecting longer documents instead of dropping pages. Each page is rendered in memory to JPEG with a 1600-pixel longest side. Pages go together in order to [Groq vision](https://console.groq.com/docs/vision). The analysis deadline is 8 seconds, including up to 1.5 seconds for optional OCR, 3 seconds for rendering and 6 seconds for Groq, with provider retries disabled. The browser stops waiting for the whole request after 9.5 seconds. Upload transfer, optional cloud storage and database time are outside the server analysis deadline.
 
-### Receipt Management
-- Upload receipts in PDF, JPEG, and PNG formats
-- AI-powered extraction using Google Gemini API
-- Automatic vendor, amount, date, and category extraction
-- Duplicate receipt detection
-- Fraud flagging system
+### Fictional receipt examples
 
-### Tax Calculation
-- Old regime vs. new regime tax computation (Indian tax system)
-- Support for deductions (80C investments, HRA, standard deductions)
-- HRA exemption calculations
-- Real-time tax savings comparison
+These vendors and amounts are invented test data. No transaction took place. The examples do not establish tax eligibility.
 
-### User Management
-- JWT-based authentication with bcrypt password hashing
-- Role-based access control (user/admin roles)
-- Secure profile management
-- Protected routes and endpoints
+| File | Select category | Expected result |
+| --- | --- | --- |
+| [Rent PNG](examples/receipts/fictional-rent.png) | Rent Receipt | INR 12,500 on 2025-08-04 |
+| [Clinic JPG](examples/receipts/fictional-clinic.jpg) | Medical Bills | INR 850 on 2026-01-12 |
+| [USD rent PNG](examples/receipts/fictional-usd.png) | Rent Receipt | Reject USD 99 with `UNSUPPORTED_CURRENCY` |
 
-### Dashboard Analytics
-- View all uploaded receipts with detailed breakdown
-- Track total expenses
-- Identify and manage flagged receipts
-- Analytics on spending patterns
+[Mock extraction data](examples/receipts/fictional.json) describes the two INR inputs. The JSON is used by tests and cannot be submitted as a document. To check the UI manually in a disposable environment, choose **Files → Upload Document**, select the matching category and image, then choose **Upload**. A real upload can contact providers and create a database record. The multipart fields are `receipt` and `category`. Generated files under `output/` are ignored and are unnecessary for the tests.
 
-## 🛠 Tech Stack
+## Accounts and access
 
-**Backend:**
-- Node.js + Express.js v5.2.1 (REST API)
-- PostgreSQL (via Neon cloud database)
-- Google Generative AI (Gemini 1.5-flash)
-- Multer for file uploads and storage
-- JWT (jsonwebtoken) for authentication
-- bcrypt for password hashing
+Public registration creates user accounts only. Requests for elevated roles are rejected. The API reloads the current role from the database after verifying the session. Users see their own receipts and estimates. Admins can list records across accounts with attribution. Local file downloads, report generation, link creation and deletion remain owner-scoped. The public report endpoint separately requires a valid signed link.
 
-**Frontend:**
-- React 19.2.4 with TypeScript
-- React Router v7.14.0 for navigation
-- Axios v1.15.0 for HTTP requests
-- Tailwind CSS v3.4.1 for styling
-- React Context API for state management
+## Storage and configuration
 
-##  Prerequisites
+The local receipt directory is created on demand and must be writable by the backend. Local files are retrieved through the authenticated owner's `/api/receipts/:id/file` endpoint. Static `/uploads` URLs are no longer served. Local storage still uses external services for receipt extraction when you submit a document.
 
-- Node.js v18 or higher
-- PostgreSQL database (Neon recommended for cloud)
-- Google Gemini API key (get it from [Google AI Studio](https://aistudio.google.com/))
-- npm or yarn
+Tax PDFs are generated in memory on request from the saved snapshot. Preview and download use the authenticated API. Sharing a copy requires an explicit action in the device share sheet. The optional signed-link API still works for supported snapshots. Anyone with a valid link can access that report until the link expires. The old report upload endpoint has been removed. Previously hosted copies are unaffected.
 
-##  Getting Started
+Without Cloudinary credentials, uploads are stored in `backend/uploads`. To use Cloudinary, set `CLOUDINARY_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` in `backend/.env`. Do not commit credentials or receipt uploads.
 
-### 1. Database Setup
+If `psql` is unavailable, after setting `DATABASE_URL` initialize an empty database with `node backend/db/seed.js`.
 
-First, create your PostgreSQL database:
+## Tax snapshot migration and rollback
 
-```bash
-# Using Neon (cloud)
-# Create a project at https://neon.tech and copy the connection string
+For an existing PostgreSQL database, confirm the target database and schema, back up the table, and schedule a short window for the table lock. Run only [001_tax_snapshot.sql](database/migrations/001_tax_snapshot.sql) before deploying the new API. The application does not run migrations on startup. Fresh installations already include this nullable column in [schema.sql](database/schema.sql).
 
-# Or using local PostgreSQL
-createdb finsight_ai
+With an explicit, preconfigured PostgreSQL connection, from the repository root run
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -d <database> -f database/migrations/001_tax_snapshot.sql
 ```
 
-Initialize the database schema:
+Running the migration again leaves both history and snapshots intact. Verify that the column is nullable JSONB with no default. If a different definition already exists, stop and resolve the mismatch before deploying. Existing rows stay NULL. The app labels those rows as legacy and asks for recalculation before making a PDF.
 
-```bash
-cd app
-psql <DATABASE_URL> -f database/schema.sql
+```sql
+SELECT data_type, is_nullable, column_default
+FROM information_schema.columns
+WHERE table_schema = current_schema() AND table_name = 'transactions'
+  AND column_name = 'tax_snapshot';
 ```
 
-### 2. Backend Setup
+For a smoke test on a disposable PostgreSQL database, run `psql -X -v ON_ERROR_STOP=1 -d <test_database> -f database/tests/tax_snapshot.sql`. It uses a temporary table, applies the real migration twice and rolls back.
 
-```bash
-cd app/backend
+### Rollback
 
-# Install dependencies
-npm install
+Stop snapshot writes and roll back the API and client together. Prefer leaving the nullable column in place so saved reports remain recoverable. If the column must be removed, first confirm it was created by this migration and preserve a verified backup of the row IDs and snapshots in secure storage. Dropping it permanently loses the saved breakdown and prevents regenerating those PDFs. Other transaction columns remain intact.
 
-# Create .env file
-cat > .env << EOF
-PORT=5000
-DATABASE_URL=postgresql://user:password@host:port/database
-GEMINI_API_KEY=your_gemini_api_key_here
-JWT_SECRET=your_super_secret_jwt_key_here
-EOF
-
-# Start the development server
-npm run dev
+```sql
+BEGIN;
+ALTER TABLE transactions DROP COLUMN IF EXISTS tax_snapshot;
+COMMIT;
 ```
 
-> Create a `.env` file in `backend/` with the values above before starting the server.
-> `DATABASE_URL` should point to your PostgreSQL instance, `GEMINI_API_KEY` must be valid, and `JWT_SECRET` is used for auth token signing.
+Reapplying the migration only recreates an empty column. Restore snapshots from the backup by transaction ID before resuming the new API.
 
-The backend will run on **http://localhost:5000**
+## Project layout
 
-### 3. Frontend Setup
+`backend/` contains the Express API; `frontend/finsight_ai/` contains the Vite client; `database/schema.sql` defines the PostgreSQL schema.
 
-```bash
-cd app/frontend/finsight_ai
-
-# Install dependencies
-npm install
-
-# Start the development server
-npm run dev
-```
-
-The frontend will run on **http://localhost:5173**
-
-##  Project Structure
-
-```
-app/
-├── backend/
-│   ├── config/
-│   │   └── db.js                 # PostgreSQL connection pool
-│   ├── controllers/
-│   │   ├── receiptController.js  # Receipt upload & fetch handlers
-│   │   ├── authController.js     # Auth handlers
-│   │   └── taxController.js      # Tax calculation handlers
-│   ├── middleware/
-│   │   ├── authMiddleware.js     # JWT verification
-│   │   └── upload.js             # Multer configuration
-│   ├── models/
-│   │   ├── user.js               # User model with bcrypt
-│   │   ├── receipt.js            # Receipt data model
-│   │   └── tax.js                # Tax calculation model
-│   ├── routes/
-│   │   ├── authRoutes.js         # /api/auth endpoints
-│   │   ├── receiptRoutes.js      # /api/upload, /api/receipts
-│   │   └── taxRoutes.js          # /api/tax endpoints
-│   ├── services/
-│   │   ├── geminiServices.js     # AI receipt extraction
-│   │   ├── authService.js        # JWT token management
-│   │   └── fraudDetection.js     # Fraud detection logic
-│   ├── uploads/                  # Uploaded receipt files
-│   ├── index.js                  # Express app setup
-│   └── package.json
-│
-├── frontend/
-│   └── finsight_ai/
-│       ├── src/
-│       │   ├── components/
-│       │   │   ├── Navbar.tsx           # Navigation bar
-│       │   │   └── ProtectedRoute.tsx   # Route protection wrapper
-│       │   ├── contexts/
-│       │   │   └── AuthContext.tsx      # Global auth state
-│       │   ├── pages/
-│       │   │   ├── LoginPage.tsx
-│       │   │   ├── RegisterPage.tsx
-│       │   │   ├── DashboardPage.tsx
-│       │   │   ├── UploadPage.tsx
-│       │   │   ├── AdminPage.tsx
-│       │   │   └── TaxPage.tsx
-│       │   ├── App.tsx                  # Main app component
-│       │   ├── main.tsx                 # Entry point
-│       │   ├── index.css
-│       │   └── App.css
-│       ├── vite.config.ts
-│       ├── tsconfig.json
-│       └── package.json
-│
-├── database/
-│   └── schema.sql                # PostgreSQL schema
-└── README.md
-```
-
-##  API Endpoints
-
-### Authentication
-| Method | Endpoint | Body | Description |
-|--------|----------|------|-------------|
-| POST | `/api/auth/register` | `{name, email, password}` | Register new user |
-| POST | `/api/auth/login` | `{email, password}` | Login user, returns JWT |
-| GET | `/api/auth/profile` | - | Get logged-in user profile (requires auth) |
-
-### Receipts
-| Method | Endpoint | Body | Description |
-|--------|----------|------|-------------|
-| POST | `/api/upload` | `multipart/form-data (receipt)` | Upload receipt for processing (requires auth) |
-| GET | `/api/receipts` | - | Get all user receipts (requires auth) |
-
-### Tax Calculation
-| Method | Endpoint | Body | Description |
-|--------|----------|------|-------------|
-| POST | `/api/tax/calculate` | `{annualIncome, investments, otherDeductions, rentPaid}` | Calculate tax for both regimes (requires auth) |
-| GET | `/api/tax/history` | - | Get tax calculation history (requires auth) |
-
-##  Authentication
-
-All endpoints except `/api/auth/register` and `/api/auth/login` require JWT authentication:
-
-```
-Authorization: Bearer <jwt_token>
-```
-
-##  Receipt Upload
-
-Supported formats:
-- PDF (application/pdf)
-- JPEG (image/jpeg)
-- PNG (image/png)
-- Maximum file size: 10MB
-
-The system extracts:
-- Vendor/Store name
-- Total amount
-- Purchase date
-- Category (inferred)
-- Item details
-- Confidence score
-
-##  Fraud Detection
-
-The system flags receipts for:
-- Unusually high amounts (> ₹10,000)
-- Missing critical fields
-- Duplicate transactions (same vendor + amount)
-- Invalid or suspicious data patterns
-
-##  Tax Calculation
-
-### Old Regime
-- Basic deductions: 80C, HRA, standard deduction
-- HRA exemption based on rent paid vs. basic salary
-- Progressive tax slabs
-
-### New Regime
-- Higher standard deduction (₹75,000)
-- Simplified without 80C/HRA deductions
-- Competitive tax rates
-
-##  Development
-
-### Running Both Servers
-
-Terminal 1 - Backend:
-```bash
-cd app/backend
-npm run dev
-```
-
-Terminal 2 - Frontend:
-```bash
-cd app/frontend/finsight_ai
-npm run dev
-```
-
-### Key Files to Know
-
-- **Authentication**: `backend/services/authService.js`, `backend/middleware/authMiddleware.js`
-- **Receipt Processing**: `backend/services/geminiServices.js`, `backend/controllers/receiptController.js`
-- **Database Pool**: `backend/config/db.js`
-- **Frontend State**: `frontend/src/contexts/AuthContext.tsx`
-
-##  Troubleshooting
-
-| Issue | Solution |
-|-------|----------|
-| Backend won't start | Check DATABASE_URL and ensure PostgreSQL is running |
-| Port 5000 in use | Change PORT in .env or kill the process using the port |
-| Receipt extraction fails | Verify GEMINI_API_KEY is valid; check file format/size |
-| Database connection error | Verify connection string and network access to database |
-| Frontend auth errors | Clear browser localStorage and .env JWT_SECRET |
-| CORS errors | Backend must be running on http://localhost:5000 |
-
-##  Deployment
-
-### Backend (Node.js)
-- Deploy to Heroku, Railway, Render, or DigitalOcean
-- Set environment variables on deployment platform
-- Ensure PostgreSQL database is accessible
-
-### Frontend (React)
-- Build: `npm run build`
-- Deploy to Vercel, Netlify, or similar
-- Update API URL to production backend
-
-##  Sample Data
-
-The system includes mock data generation for testing without Gemini API key configured.
-
-##  Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Commit changes
-4. Push to branch
-5. Create Pull Request
-
-##  Environment Variables Reference
-
-```env
-# Backend
-PORT=5000
-DATABASE_URL=postgresql://user:password@host:port/database
-GEMINI_API_KEY=your_gemini_api_key
-JWT_SECRET=your_secret_key_min_32_chars
-
-# Frontend (optional, if using .env)
-VITE_API_URL=http://localhost:5000
-```
-
-##  Resources
-
-- [Google Gemini API Docs](https://ai.google.dev/)
-- [Express.js Documentation](https://expressjs.com/)
-- [React Documentation](https://react.dev/)
-- [PostgreSQL Documentation](https://www.postgresql.org/docs/)
-- [Tailwind CSS](https://tailwindcss.com/)
-
-##  License
-
-MIT License - Feel free to use this project for learning and commercial purposes.
-
-## Team
-
-Built during the FantomCode Hackathon 2026
-
----
-
-**Happy Auditing! **
-
-```
-PORT=5000
-DATABASE_URL=postgresql://username:password@localhost:5432/finsight_ai
-GEMINI_API_KEY=your_api_key_here  # Optional
-```
-
-4. Start the server:
-
-```bash
-npm run dev
-```
-
-### Frontend Setup
-
-1. Navigate to frontend directory:
-
-```bash
-cd app/frontend/finsight_ai
-```
-
-2. Install dependencies:
-
-```bash
-npm install
-```
-
-3. Start the development server:
-
-```bash
-npm run dev
-```
-
-## Usage
-
-1. Open the frontend at `http://localhost:5173`
-2. Upload a receipt image
-3. View extracted data in the dashboard
-4. Check for flagged receipts
-
-## API Endpoints
-
-- `POST /api/upload` - Upload receipt
-- `GET /api/receipts` - Get all receipts
-
-## Project Structure
-
-```
-app/
-├── backend/
-│   ├── controllers/
-│   ├── models/
-│   ├── routes/
-│   ├── services/
-│   └── index.js
-├── frontend/finsight_ai/
-│   ├── src/
-│   │   ├── pages/
-│   │   └── App.tsx
-└── database/
-    └── schema.sql
-```
+Built during the FantomCode Hackathon 2026.

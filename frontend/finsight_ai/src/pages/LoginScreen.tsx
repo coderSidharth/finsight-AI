@@ -1,3 +1,4 @@
+import { api } from '../api';
 import {useState} from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
@@ -10,6 +11,7 @@ function LoginScreen() {
   const [loading, setLoading] = useState(false);
 
   const handleLogin = async () => {
+    if (loading) return;
     if (!email || !password) {
       setError("Please fill in both fields");
       return;
@@ -17,7 +19,7 @@ function LoginScreen() {
     setLoading(true);
     setError("");
     try {
-      const resp = await axios.post((import.meta.env.VITE_API_URL || 'https://finsightai.onrender.com') + '/api/auth/login', { email, password });
+      const resp = await axios.post(api + '/auth/login', { email, password });
       if (resp.data.token) {
         localStorage.setItem('token', resp.data.token);
         navigate("/home");
@@ -34,7 +36,10 @@ function LoginScreen() {
       <div className="mesh-bg" />
       <div className="auth-screen">
         <div className="auth-title">Finsight <span>AI</span></div>
-        <div className="auth-card">
+        <form className="auth-card" onSubmit={event => {
+          event.preventDefault();
+          void handleLogin();
+        }}>
           
           {error && (
             <div style={{ 
@@ -60,11 +65,11 @@ function LoginScreen() {
             <span className="field-label">Password</span>
             <input className="input" type="password" placeholder="Your password" value={password} onChange={e => setPassword(e.target.value)} />
           </div>
-          <button className="btn-primary" disabled={loading} onClick={handleLogin}>
+          <button className="btn-primary" disabled={loading} type="submit">
              {loading ? 'Logging in...' : 'Login!'}
           </button>
           <div className="auth-footer">New to Finsight AI? <a onClick={() => navigate("/register")}>Register here</a></div>
-        </div>
+        </form>
       </div>
     </div>
   );

@@ -2,12 +2,14 @@ export type Screen = "splash" | "login" | "register" | "home" | "calculator" | "
 export type Role = "User" | "Admin";
  
 export interface HistoryEntry {
-id: number;
+  id: number;
+  can_download_report?: boolean;
   created_at: string;
   annualincome: number;
   calculated_old_tax: number;
   calculated_new_tax: number;
-  recommendation: "Old" | "New";
+  recommendation: string;
+  tax_snapshot?: { usedVariables: { hraExemption: number; investments: number; otherDeductions: number } } | null;
   savings: number;
 }
 export interface Receipt {

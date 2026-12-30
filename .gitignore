@@ -10,8 +10,10 @@ frontend/finsight_ai/.env
 
 # Ignore uploads and scripts
 backend/uploads/
+/output/
 make_receipts.py
 
 # Ignore node modules explicitly
 backend/node_modules/
 frontend/finsight_ai/node_modules/
+.env.*

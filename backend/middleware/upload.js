@@ -1,21 +1,22 @@
-const multer = require("multer");
-const path = require("path");
+const multer = require('multer');
+const path = require('node:path');
+const { localStorage } = require('../services/receiptFiles');
+const { ReceiptError } = require('../services/receiptInput');
 
-let storage;
-if (process.env.CLOUDINARY_API_KEY) {
-    const cloudinaryConfig = require("../config/cloudinary.js");
-    storage = cloudinaryConfig.storage;
-} else {
-    storage = multer.diskStorage({
-        destination: function (req, file, cb) {
-            cb(null, 'uploads/')
-        },
-        filename: function (req, file, cb) {
-            cb(null, Date.now() + path.extname(file.originalname))
+// Only receipt storage uses this optional integration.
+const useCloud = process.env.CLOUDINARY_NAME && process.env.CLOUDINARY_API_KEY &&
+    process.env.CLOUDINARY_API_SECRET;
+const storage = useCloud ? require('../config/cloudinary').storage : localStorage();
+
+const types = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.pdf': 'application/pdf' };
+
+module.exports = multer({
+    storage,
+    limits: { fileSize: 10 * 1024 * 1024 },
+    fileFilter(req, file, done) {
+        if (types[path.extname(file.originalname).toLowerCase()] !== file.mimetype) {
+            return done(new ReceiptError(415, 'UNSUPPORTED_FILE', 'Select a PDF, PNG or JPG file.'));
         }
-    });
-}
-
-const upload = multer({ storage });
-
-module.exports = upload;
+        done(null, true);
+    },
+});

@@ -1,5 +1,5 @@
 const Groq = require("groq-sdk");
-const groq = new Groq({ apiKey: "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" });
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
 async function main() {
   const models = await groq.models.list();

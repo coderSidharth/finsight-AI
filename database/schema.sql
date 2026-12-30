@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS users (
   plan TEXT DEFAULT 'personal',
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
+ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'user';
 
 CREATE TABLE IF NOT EXISTS receipts (
   id SERIAL PRIMARY KEY,
@@ -27,7 +28,7 @@ CREATE TABLE IF NOT EXISTS receipts (
   file_type TEXT,
   vendor TEXT,
   amount NUMERIC(14,2),
-  currency TEXT DEFAULT 'INR',
+  currency TEXT,
   receipt_date DATE,
   category TEXT,
   items JSONB DEFAULT '[]',
@@ -110,16 +111,13 @@ CREATE TABLE IF NOT EXISTS transactions(
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Legacy estimates have no snapshot and cannot support a verified breakdown.
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS tax_snapshot JSONB;
+
 CREATE INDEX IF NOT EXISTS idx_receipts_user ON receipts(user_id);
 CREATE INDEX IF NOT EXISTS idx_receipts_org ON receipts(org_id);
 CREATE INDEX IF NOT EXISTS idx_receipts_flagged ON receipts(is_flagged);
 CREATE INDEX IF NOT EXISTS idx_receipts_date ON receipts(receipt_date);
 CREATE INDEX IF NOT EXISTS idx_doc_access_user ON document_access(granted_to_user_id);
 
-ALTER TABLE users ADD COLUMN role text;
-ALTER TABLE receipts DROP COLUMN raw_gemini_response, ADD COLUMN timestamp TIMESTAMP WITH TIME ZONE DEFAULT now();
-
-
-
-ALTER TABLE receipts DROP COLUMN timestamp;
-ALTER TABLE receipts add column transaction_time TIME;
+ALTER TABLE receipts ADD COLUMN IF NOT EXISTS transaction_time TIME;

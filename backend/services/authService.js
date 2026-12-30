@@ -1,11 +1,13 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/user');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'your_jwt_secret';
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET) throw new Error('Set JWT_SECRET in backend/.env');
 
 class AuthService {
-    static async register(userData) {
-        const user = await User.create(userData);
+    static async register({ name, email, password, role = 'user' }) {
+        if (role !== 'user') throw new Error('Public registration is limited to user accounts.');
+        const user = await User.create({ name, email, password, role: 'user' });
         const token = this.generateToken(user);
         return { user: { id: user.id, name: user.name, email: user.email, role: user.role }, token };
     }

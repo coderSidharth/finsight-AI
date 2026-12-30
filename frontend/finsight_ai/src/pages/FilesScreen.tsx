@@ -1,3 +1,4 @@
+import { api } from '../api';
 import { useState, useRef, useEffect } from 'react';
 import axios from 'axios';
 import type { Receipt } from '../types/index.ts';
@@ -8,6 +9,7 @@ function FilesScreen() {
   const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState("");
+  const [uploadError, setUploadError] = useState("");
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [showUploadModal, setShowUploadModal] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -18,7 +20,7 @@ function FilesScreen() {
 
   const fetchReceipts = async () => {
     try {
-      const response = await axios.get((import.meta.env.VITE_API_URL || 'https://finsightai.onrender.com') + '/api/receipts', {
+      const response = await axios.get(api + '/receipts', {
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       });
       setReceipts(response.data.receipts || []);
@@ -28,6 +30,7 @@ function FilesScreen() {
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setUploadError("");
     if (e.target.files && e.target.files.length > 0) {
       setFile(e.target.files[0]);
     }
@@ -39,11 +42,11 @@ function FilesScreen() {
 
   const handleUpload = async () => {
     if (!file) {
-      setToast("Please browse and select a file first");
-      setTimeout(() => setToast(""), 2500);
+      setUploadError("Please browse and select a file first");
       return;
     }
     setLoading(true);
+    setUploadError("");
     setToast("");
 
     const formData = new FormData();
@@ -51,7 +54,8 @@ function FilesScreen() {
     formData.append('category', activeType);
 
     try {
-      await axios.post((import.meta.env.VITE_API_URL || 'https://finsightai.onrender.com') + '/api/upload', formData, {
+      await axios.post(api + '/upload', formData, {
+        timeout: 9500,
         headers: {
           'Content-Type': 'multipart/form-data',
           Authorization: `Bearer ${localStorage.getItem('token')}`
@@ -62,106 +66,63 @@ function FilesScreen() {
       setShowUploadModal(false);
       fetchReceipts();
     } catch (err) {
-      console.error(err);
-      setToast((err as any)?.response?.data?.error || "Error uploading file");
+      const response = axios.isAxiosError(err) ? err.response : undefined;
+      const reason = response?.data?.type;
+      // Avoid presenting raw provider diagnostics from older API deployments.
+      if (response?.status === 401) {
+        setUploadError('Please sign in again before uploading.');
+      } else if (reason === 'UNSUPPORTED_CURRENCY') {
+        setUploadError('Only receipts clearly marked INR or ₹ are accepted. No currency conversion is available.');
+      } else if (reason === 'INVALID_AMOUNT') {
+        setUploadError('We couldn’t read a valid INR total. Please check the amount and try a clearer copy.');
+      } else if (reason === 'FILE_TOO_LARGE') {
+        setUploadError('Choose a file up to 10 MB.');
+      } else if (reason === 'PDF_PAGE_LIMIT') {
+        setUploadError('Please upload one receipt with at most three pages.');
+      } else if (reason === 'PDF_PROCESSING_FAILED' || file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+        setUploadError('We couldn’t process this PDF. Please try a clear PNG or JPG.');
+      } else if (reason === 'EXTRACTION_TIMEOUT' || (axios.isAxiosError(err) && err.code === 'ECONNABORTED')) {
+        setUploadError('Receipt analysis timed out. Please try again.');
+      } else if (reason === 'UNSUPPORTED_FILE') {
+        setUploadError('Please select a PNG, JPG or PDF file.');
+      } else {
+        setUploadError('We couldn’t upload this receipt. Please check your connection and try again.');
+      }
     } finally {
       setLoading(false);
       setTimeout(() => setToast(""), 3000);
     }
   };
 
-  const getAuthToken = () => localStorage.getItem('token');
-
-  const fetchPdfBlob = async (fileUrl:string) => {
-    const isCloudinary = fileUrl.includes('cloudinary.com');
-    const headers: HeadersInit = {};
-    
-    if (!isCloudinary) {
-      const token = getAuthToken();
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
-    }
-
-    const response = await fetch(fileUrl, { headers });
-    if (!response.ok) {
-      let errorMessage = 'Unable to fetch report file.';
-      try {
-        const data = await response.json();
-        errorMessage = data?.error || errorMessage;
-      } catch {
-        // Keep the generic message when the server does not return JSON.
-      }
-      throw new Error(errorMessage);
-    }
-    return await response.blob();
-  };
-
-  const openPdfBlob = (blob: Blob) => {
-    let mimeType = blob.type;
-    if (!mimeType || mimeType === 'application/octet-stream') {
-      mimeType = 'application/pdf';
-    }
-    const safeBlob = new Blob([blob], { type: mimeType });
-    const previewUrl = URL.createObjectURL(safeBlob);
-    window.open(previewUrl, '_blank', 'noopener,noreferrer');
-    setTimeout(() => URL.revokeObjectURL(previewUrl), 60_000);
-  };
-
-  const handlePreview = async (filePath: string) => {
-    let fileUrl = filePath;
-    if (!filePath.startsWith('http://') && !filePath.startsWith('https://')) {
-      let normalizedPath = filePath.replace(/\\/g, '/');
-      if (normalizedPath.startsWith('/')) normalizedPath = normalizedPath.substring(1);
-      fileUrl = `${import.meta.env.VITE_API_URL || 'https://finsightai.onrender.com'}/${normalizedPath}`;
-    }
-
+  const openReceipt = async (receipt: Receipt, download: boolean) => {
     try {
-      if (fileUrl.includes('.pdf') || fileUrl.includes('cloudinary.com')) {
-        const blob = await fetchPdfBlob(fileUrl);
-        openPdfBlob(blob);
-      } else {
-        window.open(fileUrl, '_blank', 'noopener,noreferrer');
-      }
-    } catch (err: any) {
-      console.log('Preview fetch error:', err);
-      window.open(fileUrl, '_blank');
-    }
-  };
-
-  const handleDownload = async (filePath: string, fileName: string) => {
-    try {
-      let url = filePath;
-      if (!filePath.startsWith('http://') && !filePath.startsWith('https://')) {
-        let normalizedPath = filePath.replace(/\\/g, '/');
-        if (normalizedPath.startsWith('/')) {
-          normalizedPath = normalizedPath.substring(1);
-        }
-        url = `${import.meta.env.VITE_API_URL || 'https://finsightai.onrender.com'}/${normalizedPath}`;
-      }
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const local = receipt.file_path === `/api/receipts/${receipt.id}/file`;
+      const url = local ? `${api}/receipts/${receipt.id}/file` : receipt.file_path;
+      if (!local && !/^https:\/\//i.test(url)) throw new Error('Invalid receipt URL');
+      const response = await fetch(url, {
+        headers: local ? { Authorization: `Bearer ${localStorage.getItem('token')}` } : {},
+        redirect: 'error',
+      });
+      if (!response.ok) throw new Error('Receipt unavailable');
       const blob = await response.blob();
-      const objUrl = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = objUrl;
-
-      let finalName = fileName;
-      if (!finalName.includes('.')) {
-        const extMatch = filePath.match(/\.([a-z0-9]+)$/i);
-        const ext = extMatch ? extMatch[1] : 'pdf';
-        finalName = `${fileName}.${ext}`;
+      const type = blob.type === 'application/octet-stream' ? receipt.file_type : blob.type;
+      const extensions: Record<string, string> = {
+        'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png',
+      };
+      if (!Object.hasOwn(extensions, type)) throw new Error('Unsupported file type');
+      const objectUrl = URL.createObjectURL(new Blob([blob], { type }));
+      if (download) {
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = `receipt-${receipt.id}.${extensions[type]}`;
+        link.click();
+      } else {
+        window.open(objectUrl, '_blank', 'noopener,noreferrer');
       }
-
-      link.setAttribute('download', finalName);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(objUrl);
-    } catch (e) {
-      console.error('Download error:', e);
-      setToast(`Failed to download: ${(e as any).message}`);
-      setTimeout(() => setToast(""), 3000);
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+    } catch {
+      setToast('Could not open this receipt. Check file access and try again.');
+      setTimeout(() => setToast(''), 3000);
     }
   };
 
@@ -171,7 +132,7 @@ function FilesScreen() {
     }
 
     try {
-      await axios.delete(`${import.meta.env.VITE_API_URL || 'https://finsightai.onrender.com'}/api/receipts/${receiptId}`, {
+      await axios.delete(`${api}/receipts/${receiptId}`, {
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       });
       setToast('File deleted successfully');
@@ -190,7 +151,7 @@ function FilesScreen() {
         <div className="files-header">
           <div className="page-title" style={{ marginBottom: 0 }}>Files</div>
           <button
-            onClick={() => setShowUploadModal(true)}
+            onClick={() => { setFile(null); setUploadError(''); setShowUploadModal(true); }}
             className="table-btn table-btn-blue"
           >
             Upload Document
@@ -213,7 +174,7 @@ function FilesScreen() {
                 {receipts.map(r => (
                   <tr key={r.id}>
                     <td className="bold">{r.vendor}</td>
-                    <td className="mono">{r.amount} {r.currency}</td>
+                    <td className="mono">{r.amount} {r.currency || 'Currency unknown'}</td>
                     <td>{r.category || 'Other'}</td>
                     <td>
                       {r.is_flagged ? (
@@ -259,13 +220,8 @@ function FilesScreen() {
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                        <button onClick={() => handlePreview(r.file_path)} title="Preview file" className="table-btn table-btn-blue">Preview</button>
-                        <button onClick={() => {
-                          const originalExt = r.file_path.split('.').pop();
-                          const fallbackExt = (r.file_type || '').split('/')[1] || 'pdf';
-                          const docExt = (originalExt && originalExt.length <= 4) ? originalExt : fallbackExt;
-                          handleDownload(r.file_path, `${r.vendor}_${r.id}.${docExt}`);
-                        }} title="Download file" className="table-btn table-btn-green">Download</button>
+                        <button onClick={() => openReceipt(r, false)} title="Preview file" className="table-btn table-btn-blue">Preview</button>
+                        <button onClick={() => openReceipt(r, true)} title="Download file" className="table-btn table-btn-green">Download</button>
                         <button onClick={() => handleDelete(r.id)} title="Delete file" className="table-btn table-btn-red">Delete</button>
                       </div>
                     </td>
@@ -292,6 +248,7 @@ function FilesScreen() {
           <div className="card" style={{
             padding: '32px 40px',
             width: '100%', maxWidth: '440px',
+            maxHeight: '92vh', overflowY: 'auto',
             boxShadow: 'var(--shadow-lg)'
           }}>
             <h3 style={{ marginBottom: '24px', textAlign: 'center', fontSize: '1.4rem', fontWeight: 600, color: 'var(--navy)' }}>
@@ -308,10 +265,13 @@ function FilesScreen() {
             </div>
 
             <div className="field-group">
-              <span className="field-label">Select File (PDF, JPG, PNG)</span>
+              <p><strong>INR or ₹ only.</strong> Foreign, mixed and unclear currencies are rejected. No conversion is performed.</p>
+              <p>External providers receive images, rendered PDF pages or extracted text for analysis. Cloud storage and optional text recognition may also receive the original before we check its currency.</p>
+              <span className="field-label">PDF (up to 3 pages), JPG or PNG · 10 MB max</span>
               <input
                 type="file"
                 ref={fileInputRef}
+                disabled={loading}
                 onChange={handleFileChange}
                 accept=".pdf,.jpg,.jpeg,.png"
                 className="input"
@@ -319,12 +279,14 @@ function FilesScreen() {
               />
             </div>
 
+            {uploadError && <p role="alert" style={{ color: '#b91c1c' }}>{uploadError}</p>}
             <div style={{ display: 'flex', gap: '12px', marginTop: '28px' }}>
               <button className="btn-primary" onClick={handleUpload} disabled={loading} style={{ margin: 0, flex: 1 }}>
                 {loading ? 'Uploading...' : 'Upload'}
               </button>
               <button 
                 onClick={() => setShowUploadModal(false)}
+                disabled={loading}
                 className="btn-primary"
                 style={{ margin: 0, flex: 1, background: 'var(--border-light)', color: 'var(--navy)', border: '1px solid var(--border)' }}
               >

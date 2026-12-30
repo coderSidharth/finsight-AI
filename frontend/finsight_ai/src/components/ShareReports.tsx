@@ -1,145 +1,70 @@
+import { useEffect, useState } from 'react';
+import { api } from '../api';
 
-import { useState } from 'react';
-
-interface ShareReportProps {
-  fileUrl: string;
-}
-
-const ShareReport = ({ fileUrl }: ShareReportProps) => {
+export default function ShareReport({ reportId }: { reportId: number }) {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
+  const [preview, setPreview] = useState('');
 
-  const getAuthToken = () => localStorage.getItem('token');
+  useEffect(() => () => {
+    if (preview) URL.revokeObjectURL(preview);
+  }, [preview]);
 
-  const fetchPdfBlob = async () => {
-    const isCloudinary = fileUrl.includes('cloudinary.com');
-    const headers: HeadersInit = {};
-    
-    if (!isCloudinary) {
-      const token = getAuthToken();
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
-    }
-
-    const response = await fetch(fileUrl, { headers });
-    if (!response.ok) {
-      let errorMessage = 'Unable to fetch report file.';
-      try {
-        const data = await response.json();
-        errorMessage = data?.error || errorMessage;
-      } catch {
-        // Keep the generic message when the server does not return JSON.
-      }
-      throw new Error(errorMessage);
-    }
-    return await response.blob();
-  };
-
-  const triggerDownload = async () => {
-    const blob = await fetchPdfBlob();
-    const downloadUrl = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = downloadUrl;
-    anchor.download = 'report.pdf';
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(downloadUrl);
-  };
-
-  const openPdfBlob = (blob: Blob) => {
-    // Force the mime-type to application/pdf. If Cloudinary returns application/octet-stream 
-    // for raw files lacking an extension, the browser forces a download instead of a preview!
-    const pdfBlob = new Blob([blob], { type: 'application/pdf' });
-    const previewUrl = URL.createObjectURL(pdfBlob);
-    window.open(previewUrl, '_blank', 'noopener,noreferrer');
-    setTimeout(() => URL.revokeObjectURL(previewUrl), 60_000);
-  };
-
-  const handleShare = async () => {
+  async function handle(action: 'preview' | 'download' | 'share') {
     setLoading(true);
     setMessage('');
-
     try {
-      if (navigator.share) {
-        const blob = await fetchPdfBlob();
-        const file = new File([blob], 'Financial_Report.pdf', { type: 'application/pdf' });
-        await navigator.share({
-          title: 'Financial Report',
-          text: 'Here is my report',
-          files: [file]
-        });
-        setMessage('Share sheet opened.');
-        return;
+      const response = await fetch(`${api}/reports/${reportId}/download`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+        redirect: 'error',
+        cache: 'no-store',
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        throw new Error(data?.error || 'Unable to retrieve report.');
       }
-
-      await triggerDownload();
-      setMessage('Native sharing is not available. The report download has started.');
-    } catch (err: any) {
-      setMessage(err?.message || 'Failed to share the report.');
+      const blob = await response.blob();
+      if (blob.type !== 'application/pdf') throw new Error('Expected a PDF report.');
+      if (action === 'preview') {
+        setPreview(URL.createObjectURL(blob));
+      } else if (action === 'share') {
+        const files = [new File([blob], 'report.pdf', { type: blob.type })];
+        if (!navigator.canShare?.({ files })) {
+          setMessage('File sharing is unavailable here. Use Download PDF instead.');
+          return;
+        }
+        await navigator.share({ title: 'Tax estimate', files });
+      } else {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'report.pdf';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+      }
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        setMessage(err instanceof Error ? err.message : 'Could not open the report.');
+      }
     } finally {
       setLoading(false);
     }
-  };
-
-//   const handleCopyLink = async () => {
-//     try {
-//       await navigator.clipboard.writeText(fileUrl);
-//       setMessage('Link copied to clipboard.');
-//     } catch {
-//       setMessage('Copy failed. Please copy the link manually.');
-//     }
-//   };
-
-  const handlePreview = async () => {
-    setLoading(true);
-    setMessage('');
-
-    try {
-      // Regardless of Cloudinary or local, fetch to memory Blob to bypass Cloudinary's forced `Content-Disposition: attachment` headers
-      const blob = await fetchPdfBlob();
-      openPdfBlob(blob);
-      setMessage('Report preview opened.');
-    } catch (err: any) {
-      setMessage(err?.message || 'Failed to preview the report.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  }
 
   return (
     <div className="share-report-panel">
-      <div className="calc-section-title share-report-title">Share Report</div>
       <div className="share-report-grid">
-        <button
-          type="button"
-          onClick={handleShare}
-          disabled={loading}
-          className="run-pill share-report-button share-report-button-primary"
-        >
-          {loading ? 'Preparing...' : 'Share Report'}
+        <button type="button" disabled={loading} className="run-pill share-report-button share-report-button-soft"
+          onClick={() => preview ? setPreview('') : handle('preview')}>
+          {preview ? 'Close preview' : 'Preview PDF'}
         </button>
-        <button
-          type="button"
-          onClick={handlePreview}
-          disabled={loading}
-          className="run-pill share-report-button share-report-button-soft"
-        >
-          Preview Report
-        </button>
-        <button
-          type="button"
-          onClick={triggerDownload}
-          className="run-pill share-report-button share-report-button-green"
-        >
-          Download Report
-        </button>
+        <button type="button" disabled={loading} className="run-pill share-report-button share-report-button-green"
+          onClick={() => handle('download')}>Download PDF</button>
+        {typeof navigator.share === 'function' &&
+          <button type="button" disabled={loading} className="run-pill share-report-button share-report-button-primary"
+            onClick={() => handle('share')}>Share a copy…</button>}
       </div>
-
-      {message && <p className="share-report-message">{message}</p>}
+      {preview && <iframe src={preview} title="Tax estimate preview" width="100%" height="460" />}
+      <p role="status" className="share-report-message">{loading ? 'Preparing PDF…' : message}</p>
     </div>
   );
-};
-
-export default ShareReport;
+}

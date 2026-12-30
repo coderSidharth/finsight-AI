@@ -1,3 +1,5 @@
+import { api } from '../api';
+import { isINR } from '../utils/receiptCurrency';
 import { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
@@ -6,6 +8,7 @@ import {useAuth} from "../contexts/AuthContext.tsx";
 
 type ReceiptRow = {
   amount?: number | string;
+  currency?: string;
   category?: string;
   receipt_date?: string;
   created_at?: string;
@@ -16,7 +19,8 @@ type TaxHistoryRow = {
   annualincome?: number;
   investments_80c?: number;
   other_deductions?: number;
-  rent_paid?: number;
+  hra_exemption?: number;
+  tax_snapshot?: unknown;
   created_at?: string;
 };
 
@@ -29,7 +33,7 @@ function HomeScreen() {
   useEffect(() => {
     const fetchReceipts = async () => {
       try {
-        const response = await axios.get((import.meta.env.VITE_API_URL || 'https://finsightai.onrender.com') + '/api/receipts', {
+        const response = await axios.get(api + '/receipts', {
           headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
         });
         const receiptsData = Array.isArray(response.data) ? response.data : (response.data?.receipts || []);
@@ -44,7 +48,7 @@ function HomeScreen() {
   useEffect(() => {
     const fetchTaxHistory = async () => {
       try {
-        const response = await axios.get((import.meta.env.VITE_API_URL || 'https://finsightai.onrender.com') + '/api/tax/history', {
+        const response = await axios.get(api + '/tax/history', {
           headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
         });
         setTaxHistory(response.data.history || []);
@@ -55,24 +59,8 @@ function HomeScreen() {
     fetchTaxHistory();
   }, []);
 
-  const totalSpent = useMemo(() => receipts.reduce((sum, r) => sum + (Number(r.amount) || 0), 0), [receipts]);
-
-  const taxDeductible = useMemo(() => {
-    return receipts
-      .filter(r => !r.is_flagged) // Only valid, unflagged receipts count for tax deductions
-      .reduce((sum, r) => {
-        const cat = String(r.category || '').toLowerCase();
-        // Match the same logic used in the backend tax calculation for deductibles
-        if (
-          cat.includes('medical') || cat.includes('health') || cat.includes('education') ||
-          cat.includes('investment') || cat.includes('insurance') || cat.includes('pf') || cat.includes('80c') ||
-          cat.includes('rent') || cat.includes('hra') || cat.includes('form 16') || cat.includes('form16')
-        ) {
-          return sum + (Number(r.amount) || 0);
-        }
-        return sum;
-      }, 0);
-  }, [receipts]);
+  const inrReceipts = useMemo(() => receipts.filter(r => isINR(r.currency)), [receipts]);
+  const totalSpent = useMemo(() => inrReceipts.reduce((sum, r) => sum + (Number(r.amount) || 0), 0), [inrReceipts]);
 
   const flagsCount = useMemo(() => receipts.filter((r) => Boolean(r.is_flagged)).length, [receipts]);
 
@@ -84,15 +72,6 @@ function HomeScreen() {
   }, [taxHistory]);
 
   const latestAnnualIncome = Number(latestTaxEntry?.annualincome || 0);
-
-  const latestFormExpenses = useMemo(() => {
-    if (!latestTaxEntry) return 0;
-    return (
-      Number(latestTaxEntry.investments_80c || 0) +
-      Number(latestTaxEntry.other_deductions || 0) +
-      Number(latestTaxEntry.rent_paid || 0)
-    );
-  }, [latestTaxEntry]);
 
   const chartSeries = useMemo(() => {
     const monthKeys = Array.from({ length: 7 }, (_, idx) => {
@@ -109,7 +88,7 @@ function HomeScreen() {
 
     const receiptTotalsByMonth: Record<string, number> = Object.fromEntries(monthKeys.map(m => [m, 0]));
 
-    receipts.forEach((r) => {
+    inrReceipts.forEach((r) => {
       const rawDate = r.receipt_date || r.created_at;
       if (!rawDate) {
         // Receipts with no date go to latest month
@@ -131,17 +110,13 @@ function HomeScreen() {
       }
     });
 
-    const expenseSeries = monthKeys.map((m, idx) => {
-      const receiptValue = receiptTotalsByMonth[m] || 0;
-      // Include form-derived expenses in the latest month bucket.
-      return idx === monthKeys.length - 1 ? receiptValue + latestFormExpenses : receiptValue;
-    });
+    const expenseSeries = monthKeys.map(m => receiptTotalsByMonth[m] || 0);
 
     const monthlyIncome = latestAnnualIncome > 0 ? latestAnnualIncome / 12 : 0;
     const incomeSeries = monthKeys.map(() => monthlyIncome);
 
     return { incomeSeries, expenseSeries, labels: monthLabels };
-  }, [receipts, latestAnnualIncome, latestFormExpenses]);
+  }, [inrReceipts, latestAnnualIncome]);
 
   return (
     <div className="home-wrapper">
@@ -153,12 +128,12 @@ function HomeScreen() {
 
         <div className="stat-cards-container">
           <div className="top-stat-card">
-            <div className="top-stat-label">Total Spent</div>
+            <div className="top-stat-label">Receipt total · INR only</div>
             <div className="top-stat-value">{totalSpent.toLocaleString('en-IN')} Rs</div>
           </div>
           <div className="top-stat-card">
-            <div className="top-stat-label">Tax Deduct</div>
-            <div className="top-stat-value">{taxDeductible.toLocaleString('en-IN')} Rs</div>
+            <div className="top-stat-label">Latest eligible claims (old)</div>
+            <div className="top-stat-value">{latestTaxEntry?.tax_snapshot ? (Number(latestTaxEntry.investments_80c) + Number(latestTaxEntry.other_deductions) + Number(latestTaxEntry.hra_exemption)).toLocaleString('en-IN') + ' Rs' : '—'}</div>
           </div>
           <div className="top-stat-card" style={flagsCount > 0 ? { background: '#fef2f2', borderColor: '#fecaca' } : {}}>
             <div className="top-stat-label">Audit Flags</div>
@@ -169,12 +144,21 @@ function HomeScreen() {
         </div>
       </div>
 
+      {inrReceipts.some(r => r.is_flagged) && (
+        <p role="note" style={{ color: '#92400e', marginBottom: 16 }}>
+          The receipt total and expense chart include flagged receipts. Possible duplicates count separately.
+        </p>
+      )}
+
       <div className="home-body-grid">
         <div className="chart-box">
           <h3>Spending Breakdown</h3>
+          <small>{latestTaxEntry
+            ? 'Each month shows the same income estimate based on your latest saved annual salary divided by 12.'
+            : 'Save an annual salary to estimate monthly income.'}</small>
           <div style={{ position: 'relative', height: '260px' }}>
             <SpendingChart
-              title="Income vs Expenses"
+              title="Estimated monthly income vs expenses (INR only)"
               incomeSeries={chartSeries.incomeSeries}
               expenseSeries={chartSeries.expenseSeries}
               labels={chartSeries.labels}

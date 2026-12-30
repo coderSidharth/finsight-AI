@@ -1,0 +1,27 @@
+[
+  {
+    "vendor": "Fictional Moonpost Rentals",
+    "amount": 12500,
+    "currency": "INR",
+    "receipt_date": "2025-08-04",
+    "timestamp": "10:30:00",
+    "category": "Rent Receipt",
+    "items": [
+      { "name": "August rent, Demo Unit A", "quantity": 1, "price": 12500 }
+    ],
+    "confidence_score": 0.96
+  },
+  {
+    "vendor": "Fictional Comet Clinic",
+    "amount": 850,
+    "currency": "INR",
+    "receipt_date": "2026-01-12",
+    "timestamp": "14:25:00",
+    "category": "Medical Bills",
+    "items": [
+      { "name": "Demo consultation", "quantity": 1, "price": 550 },
+      { "name": "Sample supply pack", "quantity": 2, "price": 150 }
+    ],
+    "confidence_score": 0.98
+  }
+]

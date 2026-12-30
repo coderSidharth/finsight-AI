@@ -1,6 +1,8 @@
+import { api } from '../api';
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import type { HistoryEntry } from '../types/index.ts';
+import ShareReport from '../components/ShareReports';
 
 function HistoryScreen() {
   const [history, setHistory] = useState<HistoryEntry[]>([]);
@@ -13,7 +15,7 @@ function HistoryScreen() {
 
     try {
       const token = localStorage.getItem('token');
-      const response = await axios.get((import.meta.env.VITE_API_URL || 'https://finsightai.onrender.com') + '/api/tax/history', {
+      const response = await axios.get(api + '/tax/history', {
         headers: { Authorization: `Bearer ${token}` }
       });
       setHistory(response.data.history || []);
@@ -28,7 +30,7 @@ function HistoryScreen() {
   const deleteEntry = async (id: number) => {
     try {
       const token = localStorage.getItem('token');
-      await axios.delete(`${import.meta.env.VITE_API_URL || 'https://finsightai.onrender.com'}/api/tax/history/${id}`, {
+      await axios.delete(`${api}/tax/history/${id}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       setHistory(prev => prev.filter(entry => entry.id !== id));
@@ -43,7 +45,7 @@ function HistoryScreen() {
 
     try {
       const token = localStorage.getItem('token');
-      await axios.delete((import.meta.env.VITE_API_URL || 'https://finsightai.onrender.com') + '/api/tax/history', {
+      await axios.delete(api + '/tax/history', {
         headers: { Authorization: `Bearer ${token}` }
       });
       setHistory([]);
@@ -87,10 +89,10 @@ function HistoryScreen() {
             <thead>
               <tr>
                 <th>Date</th>
-                <th>Annual Income</th>
+                <th>Annual income (₹)</th>
                 <th>Old Regime</th>
                 <th>New Regime</th>
-                <th>Recommendation</th>
+                <th>Comparison</th>
                 <th>Savings</th>
                 <th>Actions</th>
               </tr>
@@ -109,15 +111,24 @@ function HistoryScreen() {
                   </td>
                 </tr>
               ) : history.length > 0 ? (
-                history.map((entry, idx) => {
+                history.map(entry => {
                   const d = new Date(entry.created_at);
                   return (
-                    <tr key={idx}>
-                      <td>{d.toLocaleDateString()}</td>
+                    <tr key={entry.id}>
+                      <td>{d.toLocaleDateString()}
+                        {entry.tax_snapshot ? <details>
+                          <summary>FY 2025–26 · Salary only</summary>
+                          Resident under 60 · Tax includes cess<br />
+                          HRA exemption ₹{entry.tax_snapshot.usedVariables.hraExemption}<br />
+                          Eligible 80C ₹{entry.tax_snapshot.usedVariables.investments}<br />
+                          Other deductions ₹{entry.tax_snapshot.usedVariables.otherDeductions}
+                          {entry.can_download_report && <ShareReport reportId={entry.id} />}
+                        </details> : <strong> Legacy · recalculate</strong>}
+                      </td>
                       <td className="mono">{entry.annualincome?.toLocaleString()}</td>
                       <td className="mono">{entry.calculated_old_tax?.toLocaleString()}</td>
                       <td className="mono">{entry.calculated_new_tax?.toLocaleString()}</td>
-                      <td className="bold" style={{ color: 'var(--primary)' }}>{entry.recommendation}</td>
+                      <td className="bold" style={{ color: 'var(--primary)' }}>{entry.tax_snapshot ? entry.recommendation : 'Unverified'}</td>
                       <td className="mono bold" style={{ color: '#059669' }}>{entry.savings?.toLocaleString()}</td>
                       <td>
                         <button

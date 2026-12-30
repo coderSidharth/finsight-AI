@@ -1,7 +1,6 @@
-const fs = require('fs');
-const path = require('path');
+const { uploadsDir, localFilename, clientReceipt, discardUpload } = require('../services/receiptFiles');
+const { ReceiptError, isINR, requireINR } = require('../services/receiptInput');
 const Receipt = require('../models/receipt');
-const { parseReceipt } = require('../services/geminiServices.js');
 const { evaluateDocument } = require('../services/documentRuleEngine.js');
 const { detectAnomalies } = require('../services/anamolyEngine.js');
 const { aggregateFinancials } = require('../services/aggregationEngine.js');
@@ -69,15 +68,18 @@ async function uploadReceipt(req, res) {
     return res.status(400).json({ success: false, error: 'No file uploaded' });
   }
 
+  let saved = false;
   try {
+    const { parseReceipt } = require('../services/geminiServices.js');
     const data = await parseReceipt(filePath, req.file.mimetype);
-    const { vendor, amount, receipt_date, timestamp, category, items, confidence_score, currency } = data;
+    const currency = requireINR(data);
+    const { vendor, amount, receipt_date, timestamp, category, items, confidence_score } = data;
     const normalizedCategory = normalizeCategory(category, req.body?.category);
 
     const parsedDocument = {
       vendor,
       amount,
-      currency: currency || 'INR',
+      currency,
       document_date: receipt_date,
       category: normalizedCategory,
       document_type: 'receipt',
@@ -85,8 +87,8 @@ async function uploadReceipt(req, res) {
       confidence_score,
     };
 
-    const existingReceipts = await Receipt.findAll(req.user?.id || null);
-    const previousDocuments = existingReceipts.map(mapReceiptRowToEngineDocument);
+    const existingReceipts = await Receipt.findAll(req.user.id);
+    const previousDocuments = existingReceipts.filter(row => isINR(row.currency)).map(mapReceiptRowToEngineDocument);
     const context = {
       historicalAmounts: previousDocuments.map((doc) => doc.amount),
       previousDocuments,
@@ -118,11 +120,11 @@ async function uploadReceipt(req, res) {
 
     const financialAggregate = aggregateFinancials(aggregateDocuments);
 
-    // Store cloudinary URL
+    // OCR uses the absolute path. Persist only the relative local reference or remote URL.
     const result = await Receipt.create({
       user_id: req.user.id,
       org_id: req.user.org_id,
-      file_path: filePath, // Cloudinary uses req.file.path as the URL
+      file_path: req.file.destination ? `uploads/${req.file.filename}` : filePath,
       file_type: req.file.mimetype,
       vendor,
       amount,
@@ -137,25 +139,40 @@ async function uploadReceipt(req, res) {
       source: 'web',
       is_shared: false,
     });
+    saved = true;
 
     return res.status(200).json({
       success: true,
-      receipt: result,
+      receipt: clientReceipt(result),
       extracted_data: data,
       document_analysis: documentAnalysis,
       anomaly_analysis: anomalyAnalysis,
       financial_aggregate: financialAggregate,
     });
   } catch (err) {
-    console.error(err);
-    return res.status(500).json({
-      success: false,
-      type: err.type || 'SERVER_ERROR',
-      error: err.message,
-    });
-  } finally {
-    // deliberately left intact to permit manual downloads and frontend previews
+    if (!saved) await discardUpload(req.file).catch(() => console.warn('Local upload cleanup failed'));
+    if (err instanceof ReceiptError) {
+      return res.status(err.status).json({ success: false, type: err.type, error: err.message });
+    }
+    return res.status(500).json({ success: false, type: 'SERVER_ERROR', error: 'Receipt processing failed.' });
   }
+}
+
+async function downloadReceipt(req, res, next) {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'Invalid receipt id' });
+  }
+  const receipt = await Receipt.findById(id, req.user.id);
+  const name = localFilename(receipt?.file_path);
+  if (!name) return res.status(404).json({ error: 'Receipt file not found' });
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.sendFile(name, { root: uploadsDir, cacheControl: false }, err => {
+    if (!err) return;
+    if (err.code === 'ENOENT' && !res.headersSent) return res.status(404).json({ error: 'Receipt file not found' });
+    next(err);
+  });
 }
 
 async function deleteReceipt(req, res) {
@@ -185,21 +202,18 @@ async function deleteReceipt(req, res) {
 async function getAllReceipts(req, res) {
   try {
     let receipts;
-    console.log("USER ROLE:", req.user?.role);
-    if (req.user?.role?.toLowerCase() === 'admin') {
+    if (req.user.role === 'admin') {
       const db = require('../config/db');
       const result = await db.query('SELECT r.*, u.name as user_name, u.email as user_email FROM receipts r LEFT JOIN users u ON r.user_id = u.id ORDER BY r.created_at DESC');
       receipts = result.rows;
-      console.log("ADMIN FETCHED RECEIPTS:", receipts.length);
     } else {
-      receipts = await Receipt.findAll(req.user?.id);
-      console.log("USER FETCHED RECEIPTS:", receipts.length);
+      receipts = await Receipt.findAll(req.user.id);
     }
-    return res.status(200).json({ success: true, receipts });
+    return res.status(200).json({ success: true, receipts: receipts.map(clientReceipt) });
   } catch (err) {
     console.error('Failed to fetch receipts:', err);
     return res.status(500).json({ success: false, error: 'Failed to fetch receipts' });
   }
 }
 
-module.exports = { uploadReceipt, getAllReceipts, deleteReceipt };
+module.exports = { uploadReceipt, getAllReceipts, deleteReceipt, downloadReceipt };

@@ -137,7 +137,7 @@ async function generateTaxPdf(result = {}) {
     .font('Helvetica')
     .fontSize(11)
     .fillColor('#cffafe')
-    .text('Personalized tax regime comparison and savings summary', 48, 62, { width: 360 });
+    .text('FY 2025-26 / AY 2026-27 | Resident under 60, salary only', 48, 62, { width: 360 });
 
   doc
     .font('Helvetica-Bold')
@@ -151,11 +151,11 @@ async function generateTaxPdf(result = {}) {
 
   drawSectionTitle(doc, 'Income & Deduction Inputs', 164);
   drawInputRow(doc, 'Annual Income', formatPdfCurrency(result.annualIncome), 202);
-  drawInputRow(doc, 'Investments under 80C', formatPdfCurrency(result.investments), 224);
+  drawInputRow(doc, 'Eligible 80C deduction', formatPdfCurrency(result.investments), 224);
   drawInputRow(doc, 'Other Deductions', formatPdfCurrency(result.otherDeductions), 246);
-  drawInputRow(doc, 'Rent Paid', formatPdfCurrency(result.rentPaid), 268);
+  drawInputRow(doc, 'Eligible HRA exemption', formatPdfCurrency(result.hraExemption), 268);
 
-  drawSectionTitle(doc, 'Regime Comparison', 324);
+  drawSectionTitle(doc, 'Estimated tax including 4% cess', 324);
   drawMetricCard(doc, 'Old Regime', result.oldRegime?.taxableIncome, result.oldRegime?.tax, 48, 360, '#dc2626');
   drawMetricCard(doc, 'New Regime', result.newRegime?.taxableIncome, result.newRegime?.tax, 342, 360, '#16a34a');
 
@@ -173,7 +173,7 @@ async function generateTaxPdf(result = {}) {
     .font('Helvetica-Bold')
     .fontSize(20)
     .fillColor('#1e293b')
-    .text(`Go with the ${result.recommendation || 'recommended regime'}`, 64, 566, { width: 467 });
+    .text(`Comparison: ${result.recommendation || 'recommended regime'}`, 64, 566, { width: 467 });
 
   doc
     .font('Helvetica')

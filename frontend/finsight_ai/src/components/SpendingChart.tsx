@@ -110,9 +110,9 @@ export function SpendingChart({ title, incomeSeries, expenseSeries, labels }: Sp
 
       {/* Legend */}
       <rect x={leftPad} y={height - 12} width="10" height="3" rx="2" fill="#2fb344" />
-      <text x={leftPad + 14} y={height - 8} fill="#8a94b2" fontSize="10" fontFamily="Inter, sans-serif">Income</text>
-      <rect x={leftPad + 80} y={height - 12} width="10" height="3" rx="2" fill="#e03131" />
-      <text x={leftPad + 94} y={height - 8} fill="#8a94b2" fontSize="10" fontFamily="Inter, sans-serif">Expenses</text>
+      <text x={leftPad + 14} y={height - 8} fill="#8a94b2" fontSize="10" fontFamily="Inter, sans-serif">Estimated monthly income</text>
+      <rect x={leftPad + 170} y={height - 12} width="10" height="3" rx="2" fill="#e03131" />
+      <text x={leftPad + 184} y={height - 8} fill="#8a94b2" fontSize="10" fontFamily="Inter, sans-serif">Expenses</text>
     </svg>
   );
 }

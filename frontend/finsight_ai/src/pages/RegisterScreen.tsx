@@ -1,18 +1,18 @@
+import { api } from '../api';
 import {useState} from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-import type { Role } from '../types/index.ts';
 
 function RegisterScreen() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [username, setUsername] = useState("");
-  const [role, setRole] = useState<Role>("User");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   const handleRegister = async () => {
+    if (loading) return;
     if (!email || !password || !username) {
       setError("Please fill in all fields");
       return;
@@ -28,9 +28,8 @@ function RegisterScreen() {
         name: username,
         email,
         password,
-        role: role.toLowerCase()
       };
-      const resp = await axios.post((import.meta.env.VITE_API_URL || 'https://finsightai.onrender.com') + '/api/auth/register', payload);
+      const resp = await axios.post(api + '/auth/register', payload);
       if (resp.data.token) {
         localStorage.setItem('token', resp.data.token);
         navigate("/home");
@@ -56,7 +55,10 @@ function RegisterScreen() {
       <div className="mesh-bg" />
       <div className="auth-screen">
         <div className="auth-title">Finsight <span>AI</span></div>
-        <div className="auth-card">
+        <form className="auth-card" onSubmit={event => {
+          event.preventDefault();
+          void handleRegister();
+        }}>
           
           {error && (
             <div style={{ 
@@ -86,18 +88,11 @@ function RegisterScreen() {
             <span className="field-label">Password</span>
             <input className="input" type="password" placeholder="Min 6 characters" value={password} onChange={e => setPassword(e.target.value)} />
           </div>
-          <div className="field-group">
-            <span className="field-label">Role</span>
-            <select className="select" value={role} onChange={e => setRole(e.target.value as Role)}>
-              <option value="User">User</option>
-              <option value="Admin">Admin</option>
-            </select>
-          </div>
-          <button className="btn-primary" disabled={loading} onClick={handleRegister}>
+          <button className="btn-primary" disabled={loading} type="submit">
              {loading ? 'Creating account...' : 'Register'}
           </button>
           <div className="auth-footer">Already have an account? <a onClick={() => navigate("/login")}>Login</a></div>
-        </div>
+        </form>
       </div>
     </div>
   );

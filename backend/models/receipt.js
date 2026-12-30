@@ -1,7 +1,9 @@
 const pool = require('../config/db');
+const { requireINR } = require('../services/receiptInput');
 
 class Receipt {
     static async create({ user_id, org_id, file_path, file_type, vendor, amount, currency, receipt_date, timestamp, category, items, confidence_score, is_flagged, anomaly_reasons, source = 'web', is_shared = false }) {
+        currency = requireINR({ currency, items });
         const query = `
             INSERT INTO receipts (user_id, org_id, file_path, file_type, vendor, amount, currency, receipt_date, transaction_time, category, items, confidence_score, is_flagged, anomaly_reasons, source, is_shared)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
@@ -12,15 +14,11 @@ class Receipt {
         return result.rows[0];
     }
 
-    static async findAll(userId = null) {
-        let query = 'SELECT * FROM receipts';
-        let values = [];
-        if (userId) {
-            query += ' WHERE user_id = $1';
-            values = [userId];
-        }
-        query += ' ORDER BY created_at DESC';
-        const result = await pool.query(query, values);
+    static async findAll(userId) {
+        if (!userId) throw new Error('Receipt lookup requires an owner');
+        const result = await pool.query(
+            'SELECT * FROM receipts WHERE user_id = $1 ORDER BY created_at DESC', [userId]
+        );
         return result.rows;
     }
 

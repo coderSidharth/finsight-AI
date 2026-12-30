@@ -2,9 +2,11 @@ const AuthService = require('../services/authService');
 
 const register = async (req, res) => {
     try {
-        const { name, email, password, role } = req.body;
-        console.log(name);
-        const result = await AuthService.register({ name, email, password, role });
+        if (req.body?.role !== undefined && req.body.role !== 'user') {
+            return res.status(403).json({ error: 'Public registration is limited to user accounts.' });
+        }
+        const { name, email, password } = req.body;
+        const result = await AuthService.register({ name, email, password });
         res.status(201).json(result);
     } catch (error) {
         res.status(400).json({ error: error.message });
